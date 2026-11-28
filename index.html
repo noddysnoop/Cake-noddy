@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Happy Anniversary Noddy! 🎀</title>
+  <style>
+    @import url('https://googleapis.com');
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      background: linear-gradient(135deg, #ffe6f0 0%, #ffb6d9 100%);
+      font-family: 'Quicksand', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      color: #b02a68;
+    }
+
+    h1 {
+      font-family: 'Fredoka', sans-serif;
+      font-size: 2.1rem;
+      text-align: center;
+      color: #ff1493;
+      text-shadow: 2px 2px 0px #ffffff;
+      margin-bottom: 6px;
+      padding: 0 15px;
+    }
+
+    p.subtitle {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: #c71585;
+      margin-bottom: 12px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.7);
+      padding: 6px 16px;
+      border-radius: 20px;
+    }
+
+    #canvas-container {
+      position: relative;
+      width: 92vw;
+      max-width: 440px;
+      height: 460px;
+      background: #fff5f9;
+      border: 5px solid #ff69b4;
+      border-radius: 28px;
+      box-shadow: 0 12px 30px rgba(255, 20, 147, 0.25);
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+    }
+
+    /* Pop-up Love Card */
+    #love-modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(255, 182, 217, 0.75);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+      z-index: 100;
+      padding: 20px;
+    }
+
+    #love-modal.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .card {
+      background: #ffffff;
+      border: 4px solid #ff69b4;
+      border-radius: 24px;
+      padding: 28px 22px;
+      max-width: 380px;
+      text-align: center;
+      box-shadow: 0 15px 35px rgba(219, 39, 119, 0.3);
+      transform: scale(0.85);
+      transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    #love-modal.show .card {
+      transform: scale(1);
+    }
+
+    .card h2 {
+      font-family: 'Fredoka', sans-serif;
+      color: #ff1493;
+      font-size: 1.8rem;
+      margin-bottom: 12px;
+    }
+
+    .card p {
+      font-size: 1.05rem;
+      line-height: 1.5;
+      color: #6b2146;
+      margin-bottom: 20px;
+    }
+
+    .btn {
+      background: #ff69b4;
+      color: white;
+      border: none;
+      padding: 12px 26px;
+      font-family: 'Fredoka', sans-serif;
+      font-size: 1.1rem;
+      border-radius: 50px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(255, 105, 180, 0.4);
+      transition: transform 0.2s, background 0.2s;
+    }
+
+    .btn:hover {
+      background: #ff1493;
+      transform: scale(1.05);
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Happy Anniversary Noddy! 🎀</h1>
+  <p class="subtitle" id="instruction">Swipe across the cake together to cut it! ✨</p>
+
+  <div id="canvas-container">
+    <canvas id="cakeCanvas"></canvas>
+  </div>
+
+  <!-- Pop-up Card after Slicing -->
+  <div id="love-modal">
+    <div class="card">
+      <h2>Yay! Cake is Cut! 🍰💖</h2>
+      <p>
+        Happy Anniversary, my sweet <b>Noddy</b>! Just like we cut this cake together, 
+        I want to celebrate every sweet moment of life side-by-side with you. 
+        You're my favorite person in the whole world! 🎀✨
+      </p>
+      <button class="btn" onclick="resetCake()">Cut Another Slice 🎂</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('cakeCanvas');
+    const ctx = canvas.getContext('2d');
+    const modal = document.getElementById('love-modal');
+    const instruction = document.getElementById('instruction');
+
+    // Set internal resolution
+    const W = 440;
+    const H = 460;
+    canvas.width = W;
+    canvas.height = H;
+
+    let isSlicing = false;
+    let slicePoints = [];
+    let knifePos = { x: W / 2, y: 215 };
+    let isCut = false;
+    let splitOffset = 0;
+    let confetti = [];
+    let hearts = [];
+
+    // Initialize floating background hearts
+    for (let i = 0; i < 15; i++) {
+      hearts.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        size: 10 + Math.random() * 14,
+        speed: 0.4 + Math.random() * 0.8
+      });
+    }
+
+    function drawHeart(x, y, size, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(-size / 2, -size / 2, -size, size / 3, 0, size);
+      ctx.bezierCurveTo(size, size / 3, size / 2, -size / 2, 0, 0);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBow(x, y, scale = 1) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale, scale);
+      ctx.fillStyle = '#ff1493';
+      ctx.strokeStyle = '#99004d';
+      ctx.lineWidth = 2;
+
+      // Left loop
+      ctx.beginPath();
+      ctx.ellipse(-14, 0, 12, 9, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Right loop
+      ctx.beginPath();
+      ctx.ellipse(14, 0, 12, 9, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Center knot
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawCharacters() {
+      // --- NODDY (Hello Kitty Style) on Left ---
+      const nx = 145;
+      const ny = 140;
+
+      // Body
+      ctx.fillStyle = '#ff69b4';
+      ctx.beginPath();
+      ctx.roundRect(nx - 26, ny + 32, 52, 55, 16);
+      ctx.fill();
+
+      // Ears
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#4a1533';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(nx - 32, ny - 15);
+      ctx.lineTo(nx - 38, ny - 45);
+      ctx.lineTo(nx - 12, ny - 32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(nx + 32, ny - 15);
+      ctx.lineTo(nx + 38, ny - 45);
+      ctx.lineTo(nx + 12, ny - 32);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Head
+      ctx.beginPath();
+      ctx.ellipse(nx, ny, 42, 34, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Eyes & Nose
+      ctx.fillStyle = '#222';
+      ctx.beginPath();
+      ctx.ellipse(nx - 16, ny + 3, 3.5, 5, 0, 0, Math.PI * 2);
+      ctx.ellipse(nx + 16, ny + 3, 3.5, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffcc00';
+      ctx.beginPath();
+      ctx.ellipse(nx, ny + 10, 4.5, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Whiskers
+      ctx.strokeStyle = '#4a1533';
+      ctx.lineWidth = 2;
+      [[-45, -2, -32, 0], [-47, 7, -33, 7], [45, -2, 32, 0], [47, 7, 33, 7]].forEach(w => {
+        ctx.beginPath();
+        ctx.moveTo(nx + w[0], ny + w[1]);
+        ctx.lineTo(nx + w[2], ny + w[3]);
+        ctx.stroke();
+      });
+
+      // Signature Pink Bow
+      drawBow(nx + 24, ny - 26, 0.95);
+
+      // Label
+      ctx.fillStyle = '#ff1493';
+      ctx.font = 'bold 14px Quicksand';
+      ctx.textAlign = 'center';
+      ctx.fillText('Noddy 🎀', nx, ny - 52);
+
+      // --- BOYFRIEND (You) on Right ---
+      const bx = 295;
+      const by = 140;
+
+      // Shirt
+      ctx.fillStyle = '#4a90e2';
+      ctx.beginPath();
+      ctx.roundRect(bx - 26, by + 32, 52, 55, 16);
+      ctx.fill();
+
+      // Head
+      ctx.fillStyle = '#ffe0bd';
+      ctx.strokeStyle = '#4a1533';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(bx, by, 35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Hair
+      ctx.fillStyle = '#2c1e16';
+      ctx.beginPath();
+      ctx.arc(bx, by - 6, 36, Math.PI, Math.PI * 2);
+      ctx.fill();
+
+      // Eyes & Smile
+      ctx.fillStyle = '#222';
+      ctx.beginPath();
+      ctx.arc(bx - 12, by + 3, 3.5, 0, Math.PI * 2);
+      ctx.arc(bx + 12, by + 3, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#b02a68';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(bx, by + 10, 8, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+
+      // Label
+      ctx.fillStyle = '#4a90e2';
+      ctx.font = 'bold 14px Quicksand';
+      ctx.fillText('Me 💙', bx, by - 48);
+    }
+
+    function drawCake() {
+      const cx = W / 2;
+      const cy = 320;
+
+      // Cake Stand
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#ff69b4';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 75, 145, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Left Half of Cake
+      ctx.save();
+      ctx.translate(-splitOffset, 0);
+      drawCakeHalf(cx, cy, true);
+      ctx.restore();
+
+      // Right Half of Cake
+      ctx.save();
+      ctx.translate(splitOffset, 0);
+      drawCakeHalf(cx, cy, false);
+      ctx.restore();
+
+      // Dotted Slice Guide (before cut)
+      if (!isCut) {
+        ctx.save();
+        ctx.strokeStyle = '#ff1493';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 7]);
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - 65);
+        ctx.lineTo(cx, cy + 75);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    function drawCakeHalf(cx, cy, isLeft) {
+      ctx.save();
+      ctx.beginPath();
+      if (isLeft) {
+        ctx.rect(0, 0, cx, H);
+      } else {
+        ctx.rect(cx, 0, W - cx, H);
+      }
+      ctx.clip();
+
+      // Bottom Tier
+      ctx.fillStyle = '#ff85c0';
+      ctx.strokeStyle = '#d63384';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(cx - 110, cy + 10, 220, 62, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      // Frosting Drips Bottom
+      ctx.fillStyle = '#ffffff';
+      
